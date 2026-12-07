@@ -7,7 +7,6 @@ uses:
         - GET /active
         - GET /msgs.js
         - GET /active/modules
-        - POST /active/modules/{id}/rpcs/{name}
     "@desktop-gateway":
         # spec v1.5 adds `env:` here, the values an app needs of a provider's environment, keyed per value of
         # DIMOS_APP (every app gets DIMOS_APP, so naming the variable says nothing). A static app has no server and
@@ -23,6 +22,10 @@ zenoh:
         - id: odom-and-camera
           messages: [declare_subscriber, put] # subscribe, and receive its samples
           key_exprs: ["dimos/**/geometry_msgs.PoseStamped", "dimos/**/sensor_msgs.Image"]
+          permission: allow
+        - id: rpc
+          messages: [query, reply] # app.call(): any module's RPCs, since the picker lists them all
+          key_exprs: ["dimos/rpc/**"]
           permission: allow
     write:
         - id: drive

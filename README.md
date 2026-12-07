@@ -44,7 +44,7 @@ dimos-react.
 import { createRoot } from "react-dom/client"
 import { createElement as h } from "react"
 import { AppProvider, Button, Card, Stat } from "dimos-react"
-import { DimApp } from "https://cdn.jsdelivr.net/gh/jeff-hykin/dim-app@v0.26.0/source/dim_app.js"
+import { DimApp } from "https://cdn.jsdelivr.net/gh/jeff-hykin/dim-app@v0.27.0/source/dim_app.js"
 
 const app = new DimApp({
     msgDecodeEndpoint: "../../gateways/dimos/msgs.js",
@@ -132,17 +132,25 @@ await json("../../apps/dim-controller/api/status")
 ## Call an RPC (or a skill)
 
 List the running blueprint's RPCs into a `Select`; call one only on a click (an RPC can move the robot). Skills are
-RPCs with `skill: true`.
+RPCs with `skill: true`. The call is dim-app's `app.call("<address>.<method>", kwargs)`: a zenoh query on
+`dimos/rpc/<address>/<method>`, the same one modules send each other, with messages converted by the method's
+signature. An instance's address (`runs/<hex>/modules/arm`) isn't in the gateway's listing: the run's Coordinator
+gives it (`Coordinator.list_modules`, itself an RPC).
 
 ```js
-const { modules } = await json("../../gateways/dimos/active/modules") // [{ id, rpcs: [{ name, module, doc, params, skill }] }]
-const rpcs = modules.flatMap((m) => m.rpcs).map((r) => ({ ...r, rpc: `${r.module}.${r.name}` }))
+const { modules } = await json("../../gateways/dimos/active/modules") // [{ id, rpcs: [{ name, doc, params, skill }] }]
+// [class, qualified path, RPC names, address, instance name] per instance; the gateway's id is the name lowercased
+// (a namespaced one's with `/` as `:`)
+const instances = await app.call("Coordinator.list_modules")
+const gatewayId = (name) => (name.includes("/") ? name.replaceAll("/", ":") : name.toLowerCase())
+const addresses = new Map(instances.map(([, , , address, name]) => [gatewayId(name || address), address]))
+const rpcs = modules.flatMap(({ id, rpcs }) => rpcs.map((r) => ({ ...r, rpc: `${id}.${r.name}`, call: `${addresses.get(id)}.${r.name}` })))
 
 h(Select, { value: chosen, onChange: setChosen, options: rpcs.map(({ rpc, skill }) => [rpc, skill ? `${rpc} (skill)` : rpc]) })
 h(Button, {
     variant: "primary",
-    onClick: () => postJson(`../../gateways/dimos/active/modules/${picked.module}/rpcs/${picked.name}`, { kwargs: JSON.parse(args) }),
-}, "Call") // { ok, result, error, ... }
+    onClick: () => app.call(picked.call, JSON.parse(args)).then(setResult, setResult), // a DimRpcError on failure
+}, "Call")
 ```
 
 ## A Desktop notification
@@ -160,7 +168,7 @@ json("../../gateways/desktop/ui/notifications", {
 ## Open the Launcher, filtered
 
 ```js
-import { openApp } from "https://cdn.jsdelivr.net/gh/jeff-hykin/dim-app@v0.26.0/source/desktop.js"
+import { openApp } from "https://cdn.jsdelivr.net/gh/jeff-hykin/dim-app@v0.27.0/source/desktop.js"
 
 openApp("launcher", { stream: "cmd_vel" }) // only blueprints that drive a robot; also query, robot, selected
 ```
@@ -187,7 +195,6 @@ uses:
         - GET /active
         - GET /msgs.js
         - GET /active/modules
-        - POST /active/modules/{id}/rpcs/{name}
     "@desktop-gateway":
         - POST /ui/notifications
     "@zenoh-gateway": ">=0.5 <0.6"
@@ -200,6 +207,10 @@ zenoh:
         - id: odom-and-camera
           messages: [declare_subscriber, put] # subscribe, and receive its samples
           key_exprs: ["dimos/**/geometry_msgs.PoseStamped", "dimos/**/sensor_msgs.Image"]
+          permission: allow
+        - id: rpc
+          messages: [query, reply] # app.call(): any module's RPCs, since the picker lists them all
+          key_exprs: ["dimos/rpc/**"]
           permission: allow
     write:
         - id: drive
