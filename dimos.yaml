@@ -1,14 +1,9 @@
 # the app's contract with Desktop: https://github.com/jeff-hykin/dimos-desktop-mirror/blob/main/docs/create-apps/index.md
 title: Example (HTML)
 version: "0.3.0"
-spec-version: v1.10
+spec-version: v1.11
 theme: 2
 uses:
-    "@css":
-        - --dim-inset-bottom
-        - --dimos-desktop--icon--primary
-        - --dimos-desktop--icon--secondary
-        - --dimos-desktop--mode--dark
     "@dimos-gateway":
         - GET /active
         - GET /msgs.js
@@ -38,3 +33,11 @@ zenoh:
           messages: [put] # the cmd_vel publisher (and its deadman)
           key_exprs: ["dimos/**/geometry_msgs.Twist"]
           permission: allow
+
+# what the pages use of Desktop's page that isn't an endpoint (spec v1.11)
+frontend:
+    css:
+        - --dim-inset-bottom
+        - --dimos-desktop--icon--primary
+        - --dimos-desktop--icon--secondary
+        - --dimos-desktop--mode--dark
